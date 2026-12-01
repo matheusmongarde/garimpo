@@ -16,7 +16,8 @@ const HOST = process.env.RASTRO_HOST || "127.0.0.1";
 const PORT = Number(process.env.RASTRO_PORT) || 4310;
 const TOKEN = process.env.RASTRO_TOKEN || "";
 const SESSION_ID = "rastro";
-const SEARCH_TIMEOUT_MS = 90_000;
+const SEARCH_TIMEOUT_MS = Number(process.env.RASTRO_TIMEOUT_MS) || 180_000;
+const SOFT_DEADLINE_MS = Math.max(30_000, SEARCH_TIMEOUT_MS - 15_000);
 const MAX_PER_HOUR = Number(process.env.RASTRO_LIMITE_HORA) || 20;
 const MAX_RESULTS = Math.min(20, Number(process.env.RASTRO_MAX_RESULTADOS) || 20);
 const MAX_BODY_BYTES = 10_000;
@@ -75,7 +76,7 @@ function enqueue<T>(job: (isCancelled: () => boolean) => Promise<T>): Promise<T>
 }
 
 async function runSearch(termo: string, cidade: string, target: number, isCancelled: () => boolean) {
-  try { return await collectPlaces({ sessionId: SESSION_ID, termo, cidade, target, isCancelled }); }
+  try { return await collectPlaces({ sessionId: SESSION_ID, termo, cidade, target, deadlineMs: SOFT_DEADLINE_MS, isCancelled }); }
   catch (error) {
     if (error instanceof MapsActionRequired) throw new HttpError(503, { motivo: /verificação humana/i.test(error.reason) ? "captcha" : "acao_manual", detalhe: error.reason });
     throw error;

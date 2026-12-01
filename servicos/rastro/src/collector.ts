@@ -8,7 +8,7 @@ import { extractVisibleBusinessData } from "./maps/parser";
 import { acceptNormalConsent, actionRequiredReason, findResultsFeed, getResultCards } from "./maps/selectors";
 import { MapsActionRequired, type MapsLead } from "./maps/types";
 
-export type CollectInput = { sessionId: string; termo: string; cidade: string; target: number; isCancelled: () => boolean };
+export type CollectInput = { sessionId: string; termo: string; cidade: string; target: number; deadlineMs?: number; isCancelled: () => boolean };
 
 const NOT_FOUND = /O Google Maps não encontrou|não encontrou resultados|Google Maps can't find|No results found/i;
 const END_OF_LIST = /Você chegou ao fim da lista|You've reached the end of the list/i;
@@ -63,8 +63,9 @@ export async function collectPlaces(input: CollectInput): Promise<MapsLead[]> {
   const log = (step: string) => console.log(`[rastro] ${((Date.now() - started) / 1000).toFixed(1)}s ${step}`);
   const page = await mapsBrowser.page(input.sessionId); let retain = false;
   // O parser do Reach faz getAttribute/textContent em elementos opcionais (site, categoria); sem eles, o Playwright
-  // espera o timeout padrão de 30 s em cada um. Nesta aba do Rastro, o padrão cai para 4 s (navegações têm o seu próprio).
-  page.setDefaultTimeout(4_000);
+  // espera o timeout padrão de 30 s em cada um. Nesta aba do Rastro, o padrão cai para 2 s (navegações têm o seu próprio).
+  page.setDefaultTimeout(2_000);
+  const softEnd = input.deadlineMs ? started + input.deadlineMs : Infinity;
   log("navegador pronto");
   try {
     const query = `${input.termo} em ${input.cidade}`;
@@ -87,8 +88,12 @@ export async function collectPlaces(input: CollectInput): Promise<MapsLead[]> {
     log(`${links.length} links na lista`);
     for (const url of links) {
       if (leads.length >= input.target || input.isCancelled()) break;
-      await pause(page, 800, 2_000);
-      await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 }).catch(() => undefined);
+      if (Date.now() >= softEnd && leads.length > 0) {
+        log(`tempo limite suave atingido; devolvendo ${leads.length} lugares coletados`);
+        break;
+      }
+      await pause(page, 400, 900);
+      await page.goto(url, { waitUntil: "domcontentloaded", timeout: 25_000 }).catch(() => undefined);
       await checkBlocked(page);
       const lead = await readPlace(page, input, url);
       if (lead) leads.push(lead);
