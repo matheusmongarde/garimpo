@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Globe, MapPin, Phone, Search, Star } from "lucide-react";
+import { Check, ExternalLink, Globe, MapPin, Phone, Search, Star } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useState, useTransition } from "react";
 import { useFormStatus } from "react-dom";
@@ -9,6 +9,7 @@ import { adicionarLugar, buscarNoRastro } from "@/acoes/operacao";
 import { CampoCidade } from "@/components/campo-cidade";
 import { Mascote } from "@/components/mascote";
 import type { Lugar } from "@/lib/rastro";
+import { classificarSite, temSiteProprio } from "@/lib/site";
 
 const SUGESTOES = ["barbearia", "clínica de estética", "pet shop", "dentista", "advogado", "nutricionista", "academia", "restaurante"];
 
@@ -122,7 +123,7 @@ export function BuscaRastro() {
       {estado?.lugares && estado.lugares.length > 0 && (
         <>
           <p className="mb-4 mt-10 text-[14px] text-tinta-3">
-            <b className="font-semibold text-tinta">{estado.lugares.length}</b> {estado.lugares.length === 1 ? "lugar encontrado" : "lugares encontrados"} · {estado.lugares.filter((l) => !l.site).length} sem site
+            <b className="font-semibold text-tinta">{estado.lugares.length}</b> {estado.lugares.length === 1 ? "lugar encontrado" : "lugares encontrados"} · {estado.lugares.filter((l) => !temSiteProprio(l.site)).length} sem site próprio
           </p>
           <ul className="escalonado grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {estado.lugares.map((l) => (
@@ -139,7 +140,8 @@ function Cartao({ lugar, cidade }: { lugar: Lugar & { jaTem: boolean }; cidade: 
   const [rodando, iniciar] = useTransition();
   const [feito, setFeito] = useState<{ id: string } | null>(null);
   const celular = !!lugar.telefone && /9\d{4}[-\s]?\d{4}/.test(lugar.telefone);
-  const quente = !lugar.site && (lugar.nota ?? 0) >= 4.5 && celular;
+  const site = classificarSite(lugar.site);
+  const quente = site.tipo !== "proprio" && (lugar.nota ?? 0) >= 4.5 && celular;
   return (
     <li className={`caixa caixa-viva flex flex-col p-5 ${quente ? "border-acao/50" : ""}`}>
       <div className="flex items-start justify-between gap-3">
@@ -157,9 +159,25 @@ function Cartao({ lugar, cidade }: { lugar: Lugar & { jaTem: boolean }; cidade: 
       {lugar.endereco && <p className="mt-3 line-clamp-2 text-[13px] text-tinta-2">{lugar.endereco}</p>}
       <div className="mt-4 flex flex-wrap gap-1.5">
         {quente && <span className="selo selo-acao">alvo quente</span>}
-        <span className={`selo ${lugar.site ? "" : "selo-ok"}`}>
-          <Globe className="h-3 w-3" /> {lugar.site ? "tem site" : "sem site"}
-        </span>
+        {site.tipo === "nenhum" ? (
+          <span className="selo selo-ok">
+            <Globe className="h-3 w-3" /> sem site
+          </span>
+        ) : (
+          <a
+            href={site.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={site.href}
+            className={`selo max-w-full transition-opacity hover:opacity-80 ${site.tipo === "social" ? "selo-ok" : ""}`}
+          >
+            <Globe className="h-3 w-3 shrink-0" />
+            <span className="truncate">
+              {site.tipo === "social" ? `${site.rotulo} · ${site.exibicao}` : site.exibicao}
+            </span>
+            <ExternalLink className="h-2.5 w-2.5 shrink-0 opacity-60" />
+          </a>
+        )}
         <span className={`selo ${!lugar.telefone ? "selo-erro" : celular ? "" : "selo-alerta"}`}>
           <Phone className="h-3 w-3" /> {!lugar.telefone ? "sem telefone" : celular ? "celular" : "fixo"}
         </span>

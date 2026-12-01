@@ -4,6 +4,7 @@ import { autorDe, corpo, ErroApi, ok, rota } from "@/lib/api";
 import { db } from "@/lib/db";
 import { criarNegocio, registrarEvento } from "@/lib/negocios";
 import { buscarPorNome, buscarPorTipo, RastroErro } from "@/lib/rastro";
+import { temSiteProprio } from "@/lib/site";
 import { normalizarNumero } from "@/lib/telefone";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +24,7 @@ export const POST = rota(async (req, quem) => {
     if (e instanceof RastroErro) throw new ErroApi(e.status, e.motivo, e.message);
     throw e;
   }
-  if (d.semSite) lugares = lugares.filter((l) => !l.site).slice(0, d.limite);
+  if (d.semSite) lugares = lugares.filter((l) => !temSiteProprio(l.site)).slice(0, d.limite);
   const autor = { ...autorDe(quem), agente: "RASTRO" };
   const saida = [];
   for (const l of lugares) {

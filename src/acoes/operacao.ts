@@ -13,6 +13,7 @@ import { ehEtapa, ehMotivo } from "@/lib/etapas";
 import { criarNegocio, moverEtapa, registrarEvento } from "@/lib/negocios";
 import { gerarPrevia } from "@/lib/previas";
 import { buscarPorNome, buscarPorTipo, type Lugar } from "@/lib/rastro";
+import { temSiteProprio } from "@/lib/site";
 import { exigirUsuario } from "@/lib/sessao";
 import { normalizarNumero } from "@/lib/telefone";
 import { whatsapp } from "@/lib/whatsapp";
@@ -45,8 +46,8 @@ export async function buscarNoRastro(_: ResultadoBusca, f: FormData): Promise<Re
       lugares = await buscarPorTipo(termo, cidade, semSite ? Math.min(20, limite * 3) : limite, ja.map((x) => x.placeId!));
     }
     const total = lugares.length;
-    if (semSite) lugares = lugares.filter((l) => !l.site).slice(0, limite);
-    if (semSite && !lugares.length) return { ok: true, mensagem: `Os ${total} lugares encontrados já têm site. Tente outra cidade ou outro termo.` };
+    if (semSite) lugares = lugares.filter((l) => !temSiteProprio(l.site)).slice(0, limite);
+    if (semSite && !lugares.length) return { ok: true, mensagem: `Os ${total} lugares encontrados já têm site próprio. Tente outra cidade ou outro termo.` };
     const ids = lugares.map((l) => l.placeId).filter(Boolean) as string[];
     const existentes = new Set((await db.negocio.findMany({ where: { placeId: { in: ids } }, select: { placeId: true } })).map((x) => x.placeId));
     return { ok: true, mensagem: lugares.length ? undefined : "Nada encontrado. Tente outro termo ou cidade.", lugares: lugares.map((l) => ({ ...l, jaTem: !!l.placeId && existentes.has(l.placeId) })) };
