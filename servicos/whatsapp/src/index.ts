@@ -100,6 +100,7 @@ async function conectar() {
         tentativas = 0;
         numero = s.user?.id ? digitos(s.user.id.split(":")[0]!.split("@")[0]!) : null;
         console.log(`[whatsapp] conectado como ${numero ?? "?"}`);
+        ficarOffline(s);
       }
       if (u.connection === "close") {
         const codigo = (u.lastDisconnect?.error as { output?: { statusCode?: number } } | undefined)?.output?.statusCode;
@@ -268,6 +269,15 @@ async function verificar(telefone: string): Promise<{ jid: string } | null> {
   return null;
 }
 
+/**
+ * Enquanto um aparelho conectado aparece "online", o WhatsApp não notifica o
+ * celular. O "digitando…" antes de cada envio marca online; então, logo depois,
+ * o serviço volta para offline e o celular volta a tocar.
+ */
+function ficarOffline(s: WASocket) {
+  setTimeout(() => { if (sock === s) void s.sendPresenceUpdate("unavailable").catch(() => {}); }, 1_500);
+}
+
 async function enviar(jid: string, texto: string) {
   if (!sock || estado !== "conectado") throw new HttpError(409, { motivo: "desconectado" });
   const s = sock;
@@ -280,6 +290,7 @@ async function enviar(jid: string, texto: string) {
   const id = r?.key.id;
   if (!id) throw new HttpError(502, { motivo: "envio_sem_id" });
   enviados.add(id);
+  ficarOffline(s);
   if (enviados.size > 5_000) enviados.delete(enviados.values().next().value!);
   return { id, jid: r.key.remoteJid ?? jid, em: new Date().toISOString() };
 }
@@ -297,6 +308,7 @@ async function enviarAudio(jid: string, base64: string, mimetype: string) {
   const id = r?.key.id;
   if (!id) throw new HttpError(502, { motivo: "envio_sem_id" });
   enviados.add(id);
+  ficarOffline(s);
   return { id, jid: r.key.remoteJid ?? jid, em: new Date().toISOString() };
 }
 
