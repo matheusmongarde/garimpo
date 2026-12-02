@@ -131,6 +131,14 @@ async function conectar() {
       if (type !== "notify" && type !== "append") return;
       for (const m of messages) void repassar(s, m);
     });
+
+    // Recibos das mensagens que saíram: 3 = entregue, 4 = lida, 5 = áudio ouvido.
+    s.ev.on("messages.update", (ups) => {
+      const recibos = ups
+        .filter((u) => u.key.fromMe && u.key.id && typeof u.update.status === "number" && u.update.status >= 3)
+        .map((u) => ({ id: u.key.id!, entrega: u.update.status! >= 4 ? "lida" : "entregue" }));
+      if (recibos.length) void avisarApp("/api/whatsapp/baileys", { recibos }, 3);
+    });
   } finally {
     iniciando = false;
   }

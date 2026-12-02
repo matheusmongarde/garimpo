@@ -113,6 +113,8 @@ model Evento {
   tokens       Int?
   /// Quando a resposta foi vista no painel (null = nova).
   lidaEm       DateTime?
+  /// Mensagem que saiu: enviada | entregue | lida (recibo do WhatsApp; null = sem recibo).
+  entrega      String?
   criadoEm   DateTime @default(now())
 
   @@index([negocioId, criadoEm])
@@ -254,6 +256,8 @@ model MensagemAvulsa {
   midiaArquivo String?
   transcricao  String?
   automatica   Boolean        @default(false)
+  /// enviada | entregue | lida (recibo do WhatsApp; null = sem recibo).
+  entrega      String?
   criadoEm     DateTime       @default(now())
 
   @@index([conversaId, criadoEm])

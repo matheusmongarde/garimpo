@@ -87,7 +87,16 @@ export type MsgTela = {
   tokens?: number | null;
   /** Mostra o botão "Transcrever" quando falta a transcrição (só eventos da esteira). */
   podeTranscrever?: boolean;
+  /** Recibo do WhatsApp: enviada | entregue | lida. Sem recibo = enviada. */
+  entrega?: string | null;
 };
+
+/** ✓ enviada, ✓✓ cinza entregue, ✓✓ azul lida (só o que o WhatsApp confirmou). */
+function Recibo({ entrega }: { entrega?: string | null }) {
+  if (entrega === "lida") return <CheckCheck className="h-3.5 w-3.5 text-[var(--wa-check)]" aria-label="Lida" />;
+  if (entrega === "entregue") return <CheckCheck className="h-3.5 w-3.5" aria-label="Entregue" />;
+  return <Check className="h-3.5 w-3.5" aria-label="Enviada" />;
+}
 
 export function Balao({ m, primeiraDoGrupo }: { m: MsgTela; primeiraDoGrupo: boolean }) {
   const audio = m.midia === "audio";
@@ -129,7 +138,7 @@ export function Balao({ m, primeiraDoGrupo }: { m: MsgTela; primeiraDoGrupo: boo
         )}
         <p className="mt-0.5 flex items-center justify-end gap-1 px-1.5 text-[11px] text-[var(--wa-meta)]">
           {hora(m.em)}
-          {m.nossa && (m.automatica ? <Check className="h-3.5 w-3.5" /> : <CheckCheck className="h-3.5 w-3.5 text-[var(--wa-check)]" />)}
+          {m.nossa && <Recibo entrega={m.entrega} />}
         </p>
       </div>
     </div>

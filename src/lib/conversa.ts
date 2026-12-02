@@ -223,6 +223,21 @@ async function gravarAvulsa(m: Recebida, conteudo: { texto: string; midia: strin
 }
 
 /** Grava a mensagem que chegou no negócio certo e move a etapa. Número fora da esteira vira conversa avulsa. */
+const ORDEM_ENTREGA: Record<string, number> = { enviada: 1, entregue: 2, lida: 3 };
+
+/** Recibo do WhatsApp: só sobe (enviada → entregue → lida), nunca desce. */
+export async function atualizarEntrega(recibos: { id: string; entrega: string }[]) {
+  let n = 0;
+  for (const r of recibos.slice(0, 200)) {
+    if (!r?.id || !ORDEM_ENTREGA[r.entrega]) continue;
+    const abaixo = Object.keys(ORDEM_ENTREGA).filter((k) => ORDEM_ENTREGA[k] < ORDEM_ENTREGA[r.entrega]);
+    const onde = { externoId: r.id, OR: [{ entrega: null }, { entrega: { in: abaixo } }] };
+    n += (await db.evento.updateMany({ where: onde, data: { entrega: r.entrega } })).count;
+    n += (await db.mensagemAvulsa.updateMany({ where: onde, data: { entrega: r.entrega } })).count;
+  }
+  return n;
+}
+
 export async function receberMensagem(m: Recebida): Promise<"gravada" | "repetida" | "sem_negocio" | "avulsa"> {
   if (await db.evento.findUnique({ where: { externoId: m.id }, select: { id: true } })) return "repetida";
   const vs = variantes(m.telefone ?? m.destino.split("@")[0]);

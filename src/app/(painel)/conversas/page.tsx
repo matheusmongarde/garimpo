@@ -161,12 +161,13 @@ export default async function Conversas({ searchParams }: { searchParams: Promis
                 tokens: e.tokens,
                 autor: e.tipo === "MENSAGEM_ENVIADA" ? (e.agenteNome ?? AGENTES[e.agente] ?? null) : null,
                 podeTranscrever: true,
+                entrega: e.entrega,
               } satisfies MsgTela),
         )
     : [];
   const rascunho = conversa?.eventos.find((e) => e.tipo === "RASCUNHO_IA");
   const itensAvulsa: MsgTela[] = avulsa
-    ? avulsa.mensagens.map((m) => ({ id: m.id, nossa: m.deMim, texto: m.texto, em: m.criadoEm, midia: m.midia, midiaUrl: urlMidia(m.midiaArquivo), transcricao: m.transcricao, automatica: m.automatica }))
+    ? avulsa.mensagens.map((m) => ({ id: m.id, nossa: m.deMim, texto: m.texto, em: m.criadoEm, midia: m.midia, midiaUrl: urlMidia(m.midiaArquivo), transcricao: m.transcricao, automatica: m.automatica, entrega: m.entrega }))
     : [];
 
   return (
