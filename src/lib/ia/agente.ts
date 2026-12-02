@@ -102,7 +102,8 @@ async function responder(negocioId: string, o: { eventoId?: string; veioDeAudio?
     `Negócio: ${n.nome}`,
     n.categoria && `Categoria: ${n.categoria}`,
     n.cidade && `Cidade: ${n.cidade}`,
-    n.nota && `Nota no Google: ${n.nota} (${n.avaliacoes ?? 0} avaliações)`,
+    // Só a nota: a quantidade de avaliações não vai para a IA, para ela nunca citar.
+    n.nota && `Nota no Google: ${String(n.nota).replace(".", ",")}`,
     n.site ? `Site: ${n.site}` : "Não tem site.",
     n.instagram && `Instagram: ${n.instagram}`,
     `Etapa: ${NOME_ETAPA[n.etapa as Etapa] ?? n.etapa}`,
@@ -112,9 +113,11 @@ async function responder(negocioId: string, o: { eventoId?: string; veioDeAudio?
     .filter(Boolean)
     .join("\n");
 
+  const primeira = !conversa.some((e) => e.tipo === "MENSAGEM_ENVIADA");
+  const abordagem = primeira && cfg.primeiraMensagem.trim() ? `PRIMEIRA MENSAGEM (ninguém falou com este negócio ainda)\n${cfg.primeiraMensagem.trim()}\n\n` : "";
   const ordem = o.instrucao
-    ? `O DONO PEDIU: "${o.instrucao.slice(0, 1000)}"\nEscreva a mensagem NOSSA que faz exatamente isso, no tom da conversa${o.veioDeAudio ? ", pensada para ser falada em áudio (frases curtas, sem link, sem lista)" : ""}. Use acao "responder". Responda só o JSON.`
-    : "Escreva a próxima mensagem NOSSA. Responda só o JSON.";
+    ? abordagem + `O DONO PEDIU: "${o.instrucao.slice(0, 1000)}"\nEscreva a mensagem NOSSA que faz exatamente isso, no tom da conversa${o.veioDeAudio ? ", pensada para ser falada em áudio (frases curtas, sem link, sem lista)" : ""}. Use acao "responder". Responda só o JSON.`
+    : abordagem ? `${abordagem}Escreva essa primeira mensagem. Use acao "responder". Responda só o JSON.` : "Escreva a próxima mensagem NOSSA. Responda só o JSON.";
   let pedido = `FICHA\n${ficha}\n\nCONVERSA (mais antiga primeiro)\n${historico || "(vazia)"}\n\n${ordem}`;
   let tokens = 0;
   let ultimaFalha = "";
@@ -208,6 +211,7 @@ REGRAS DE ESCRITA (obrigatórias)
 ${regras.join("\n") || "- Mensagens de no máximo 3 linhas."}
 - Nunca use: ${proibidos.join(", ") || "(nada cadastrado)"}.
 - Nunca invente preço, prazo ou promessa que não esteja nas instruções.
+- Nunca diga quantas avaliações o negócio tem no Google.
 - Se o lead mandou áudio, você recebe a transcrição: responda ao que ele disse, sem comentar que era áudio.
 
 QUANDO NÃO RESPONDER

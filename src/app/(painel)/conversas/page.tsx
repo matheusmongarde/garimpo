@@ -259,6 +259,9 @@ export default async function Conversas({ searchParams }: { searchParams: Promis
                 <Campo rotulo="O que você vende e como a IA deve agir" dica="Preço, prazo, o que pode prometer, para onde levar a conversa. As skills ativas e a lista negra entram sozinhas.">
                   <textarea name="instrucoes" rows={5} className="campo text-[14px]" defaultValue={agente.instrucoes} placeholder="Ex.: Faço site com agendamento para clínicas por R$ 1.200, no ar em 7 dias. Leve para uma ligação de 10 min. Não dê desconto." />
                 </Campo>
+                <Campo rotulo="Primeira mensagem (prospecção)" dica="Vale só quando a conversa ainda está vazia. A IA vê nome, cidade, categoria, nota no Google e se tem site.">
+                  <textarea name="primeiraMensagem" rows={5} className="campo text-[14px]" defaultValue={agente.primeiraMensagem} />
+                </Campo>
                 <Campo rotulo="Responder em áudio" dica={voz ? "Usa a voz ligada em Conexões → Voz." : "Conecte uma voz em Conexões → Voz (a grátis não pede chave)."}>
                   <select name="voz" defaultValue={agente.voz} disabled={!voz} className="campo">
                     <option value="nunca">Nunca, só texto</option>
@@ -385,7 +388,7 @@ export default async function Conversas({ searchParams }: { searchParams: Promis
                   {cfg.somenteTeste && <p className="mx-auto mb-3 w-fit rounded-[8px] bg-[var(--wa-aviso)] px-3 py-1.5 text-center text-[12px] font-semibold text-[var(--wa-aviso-texto)]">Modo teste: só sai mensagem para os números de teste</p>}
                   {itensNegocio.length === 0 && <Selo>Nenhuma mensagem ainda. Mande a primeira.</Selo>}
                   <Linha itens={itensNegocio} extra={rascunho ? <div className="mt-3"><Rascunho id={rascunho.id} texto={rascunho.texto} motivo={rascunho.transcricao} tokens={rascunho.tokens} temVoz={!!voz} /></div> : null} />
-                  <RolarFim chave={String(conversa.eventos.length)} />
+                  <RolarFim chave={String(conversa.eventos.length)} conversa={conversa.id} />
                 </div>
               </div>
               <Escrever
@@ -428,7 +431,7 @@ export default async function Conversas({ searchParams }: { searchParams: Promis
                 <div className="mx-auto max-w-[820px]">
                   <Selo>Conversa de fora da esteira. Só você responde por aqui; a IA não entra.</Selo>
                   <Linha itens={itensAvulsa} />
-                  <RolarFim chave={String(avulsa.mensagens.length)} />
+                  <RolarFim chave={String(avulsa.mensagens.length)} conversa={avulsa.id} />
                 </div>
               </div>
               <Escrever acao={enviarNaAvulsa.bind(null, avulsa.id)} conversaId={avulsa.id} temVoz={!!voz} />

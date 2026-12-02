@@ -82,6 +82,7 @@ export async function salvarIa(_: Resultado, f: FormData): Promise<Resultado> {
     modo: ["desligado", "rascunho", "automatico"].includes(modo) ? modo : "desligado",
     voz: ["nunca", "espelhar", "sempre"].includes(voz) ? voz : "nunca",
     instrucoes: String(f.get("instrucoes") ?? ""),
+    ...(f.has("primeiraMensagem") ? { primeiraMensagem: String(f.get("primeiraMensagem") ?? "") } : {}),
   });
   revalidatePath("/conversas");
   return { ok: true, mensagem: modo === "automatico" ? "IA ligada: responde sozinha dentro das travas." : modo === "rascunho" ? "IA em rascunho: escreve e você aprova." : "IA desligada." };

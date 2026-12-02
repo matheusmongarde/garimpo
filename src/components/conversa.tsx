@@ -1,21 +1,105 @@
 "use client";
 
-import { Headphones, Mic, SendHorizontal, Sparkles, Square, Trash2, Volume2 } from "lucide-react";
+import { ArrowDown, Headphones, Mic, SendHorizontal, Sparkles, Square, Trash2, Volume2 } from "lucide-react";
 import { useActionState, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import { useFormStatus } from "react-dom";
 import { useRouter } from "next/navigation";
 
 import { enviarGravacao, iaEscreveEManda, ouvirPrevia, sugerirComIa } from "@/acoes/conversas";
 import type { Resultado } from "@/components/cliente";
 import { mmss, Ondas, useGravador } from "@/components/gravador";
+import { Balao } from "@/components/whatsapp";
 
-/** Rola a conversa até a última mensagem. */
-export function RolarFim({ chave }: { chave: string }) {
+const PERTO_DO_FIM = 160;
+
+/**
+ * Fim da conversa. Ao abrir, pula direto para a última mensagem. Quando chega
+ * mensagem nova, só desce sozinho se você já estava no fim; se estava lendo
+ * mais acima, aparece o botão "novas mensagens". Também guarda o lugar onde
+ * entram os balões que ainda estão saindo (#wa-pendentes).
+ */
+export function RolarFim({ chave, conversa }: { chave: string; conversa?: string }) {
   const ref = useRef<HTMLDivElement>(null);
+  const aberta = useRef<string | undefined>(undefined);
+  const noFim = useRef(true);
+  const [novas, setNovas] = useState(false);
+
+  useEffect(() => {
+    const caixa = ref.current?.closest(".rolagem-wa") as HTMLElement | null;
+    if (!caixa) return;
+    const medir = () => {
+      noFim.current = caixa.scrollHeight - caixa.scrollTop - caixa.clientHeight < PERTO_DO_FIM;
+      if (noFim.current) setNovas(false);
+    };
+    caixa.addEventListener("scroll", medir, { passive: true });
+    return () => caixa.removeEventListener("scroll", medir);
+  }, []);
+
   useLayoutEffect(() => {
-    ref.current?.scrollIntoView({ block: "end" });
-  }, [chave]);
-  return <div ref={ref} />;
+    const caixa = ref.current?.closest(".rolagem-wa") as HTMLElement | null;
+    if (!caixa) return;
+    if (aberta.current !== conversa) {
+      aberta.current = conversa;
+      caixa.style.scrollBehavior = "auto";
+      caixa.scrollTop = caixa.scrollHeight;
+      caixa.style.scrollBehavior = "";
+      noFim.current = true;
+      setNovas(false);
+    } else if (noFim.current) {
+      caixa.scrollTo({ top: caixa.scrollHeight });
+    } else {
+      setNovas(true);
+    }
+  }, [chave, conversa]);
+
+  return (
+    <>
+      <div id="wa-pendentes" />
+      <div ref={ref} />
+      {novas && (
+        <button
+          type="button"
+          onClick={() => ref.current?.scrollIntoView({ block: "end", behavior: "smooth" })}
+          className="wa-entra sticky bottom-2 z-10 mx-auto mt-2 flex items-center gap-1.5 rounded-full bg-[var(--wa-verde)] px-3.5 py-1.5 text-[12.5px] font-semibold text-[var(--wa-verde-texto)] shadow-lg"
+        >
+          <ArrowDown className="h-3.5 w-3.5" /> novas mensagens
+        </button>
+      )}
+    </>
+  );
+}
+
+/** Balões que ainda estão saindo (ou "digitando…"), desenhados no fim da conversa. */
+function Pendentes({ itens, digitando }: { itens: { id: string; texto: string; em: Date }[]; digitando: string | null }) {
+  const [alvo, setAlvo] = useState<HTMLElement | null>(null);
+  useEffect(() => setAlvo(document.getElementById("wa-pendentes")), []);
+  useEffect(() => {
+    if (!itens.length && !digitando) return;
+    const caixa = alvo?.closest(".rolagem-wa") as HTMLElement | null;
+    caixa?.scrollTo({ top: caixa.scrollHeight });
+  }, [itens.length, digitando, alvo]);
+  if (!alvo) return null;
+  return createPortal(
+    <>
+      {itens.map((p, i) => (
+        <Balao key={p.id} m={{ id: p.id, nossa: true, texto: p.texto, em: p.em, entrega: "pendente" }} primeiraDoGrupo={i === 0} />
+      ))}
+      {digitando && (
+        <div className="wa-entra mt-2.5 flex justify-end">
+          <div className="flex items-center gap-2 rounded-[10px] rounded-tr-none bg-[var(--wa-enviada)] px-3 py-2 text-[12.5px] text-[var(--wa-meta)] shadow-[0_1px_0.5px_rgba(11,20,26,0.13)]">
+            <span className="flex gap-1">
+              <span className="wa-ponto h-1.5 w-1.5 rounded-full bg-current" />
+              <span className="wa-ponto h-1.5 w-1.5 rounded-full bg-current" />
+              <span className="wa-ponto h-1.5 w-1.5 rounded-full bg-current" />
+            </span>
+            {digitando}
+          </div>
+        </div>
+      )}
+    </>,
+    alvo,
+  );
 }
 
 type Modo = "escrever" | "ia";
@@ -46,8 +130,10 @@ export function Escrever({
 }) {
   const podeIa = temIa && !!negocioId;
   const [modo, setModo] = useState<Modo>("escrever");
-  const [rEscrever, enviar] = useActionState(acao, null);
-  const [rIa, pedirIa] = useActionState(negocioId ? iaEscreveEManda.bind(null, negocioId) : async () => null, null);
+  const [rEscrever, enviar, enviando] = useActionState(acao, null);
+  const [rIa, pedirIa, iaPensando] = useActionState(negocioId ? iaEscreveEManda.bind(null, negocioId) : async () => null, null);
+  const [pendentes, setPendentes] = useState<{ id: string; texto: string; em: Date }[]>([]);
+  const [atualizando, atualizar] = useTransition();
   const [texto, setTexto] = useState("");
   const [forcar, setForcar] = useState(false);
   const [comoVoz, setComoVoz] = useState(false);
@@ -62,13 +148,29 @@ export function Escrever({
 
   useEffect(() => {
     if (r?.ok) {
-      setTexto("");
       setForcar(false);
       setOuvir(null);
+      if (modo === "ia") setTexto("");
       if (modo === "ia" && r.mensagem) setAviso({ ok: true, texto: r.mensagem });
-      router.refresh();
+      atualizar(() => router.refresh());
+    } else if (r && !r.ok && modo === "escrever") {
+      // Não saiu: o texto volta para a caixa, nada se perde.
+      setPendentes((p) => {
+        if (p.length) setTexto((t) => t || p.map((x) => x.texto).join("\n"));
+        return [];
+      });
     }
   }, [r, router, modo]);
+  // A conversa recarregou com a mensagem de verdade: some o balão provisório.
+  const trabalhando = useRef(false);
+  useEffect(() => {
+    if (enviando || atualizando) trabalhando.current = true;
+    else if (trabalhando.current) {
+      trabalhando.current = false;
+      setPendentes([]);
+    }
+  }, [atualizando, enviando]);
+  const [audioSaindo, setAudioSaindo] = useState(false);
   useLayoutEffect(() => {
     const a = area.current;
     if (!a) return;
@@ -81,9 +183,11 @@ export function Escrever({
     if (!b) return;
     const f = new FormData();
     f.append("gravacao", new File([b], `voz.${b.type.includes("ogg") ? "ogg" : b.type.includes("mp4") ? "m4a" : "webm"}`, { type: b.type }));
+    setAudioSaindo(true);
     iniciar(async () => {
       setAviso(null);
       const res = await enviarGravacao({ negocioId, conversaId }, null, f);
+      setAudioSaindo(false);
       if (res?.ok) router.refresh();
       else setAviso({ ok: false, texto: res?.mensagem ?? "O áudio não saiu." });
     });
@@ -92,8 +196,11 @@ export function Escrever({
   const erro = r && !r.ok ? r.mensagem : null;
   const vazio = !texto.trim();
 
+  const digitando = iaPensando ? (comoVoz ? "IA gravando o áudio…" : "IA escrevendo…") : audioSaindo ? "enviando áudio…" : enviando && comoVoz ? "gerando a voz…" : null;
+
   return (
     <div className="border-t border-linha bg-[var(--wa-selecionado)] px-3 py-3 sm:px-4">
+      <Pendentes itens={pendentes} digitando={digitando} />
       {podeIa && (
         <div className="mb-2 flex gap-1" role="tablist" aria-label="Como mandar">
           {(
@@ -146,7 +253,16 @@ export function Escrever({
           </button>
         </div>
       ) : (
-        <form ref={form} action={modo === "ia" ? pedirIa : enviar}>
+        <form
+          ref={form}
+          action={modo === "ia" ? pedirIa : enviar}
+          onSubmit={() => {
+            if (modo !== "escrever" || comoVoz || !texto.trim()) return;
+            setAviso(null);
+            setPendentes((p) => [...p, { id: `pendente-${Date.now()}`, texto: texto.trim(), em: new Date() }]);
+            setTexto("");
+          }}
+        >
           <input type="hidden" name="audio" value={comoVoz ? "1" : ""} />
           <div className="flex items-end gap-2">
             {modo === "escrever" && podeIa && (
@@ -207,7 +323,7 @@ export function Escrever({
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 pl-2 text-[12px] text-tinta-3">
             {modo === "escrever" ? (
-              <label className="flex items-center gap-2">
+              (erro || forcar) && <label className="flex items-center gap-2">
                 <input type="checkbox" name="forcar" value="1" checked={forcar} onChange={(e) => setForcar(e.target.checked)} className="accent-[var(--wa-verde)]" />
                 enviar mesmo com termo da lista negra
               </label>
@@ -230,7 +346,7 @@ export function Escrever({
                 <Headphones className="h-3.5 w-3.5" /> ouvir antes de mandar
               </button>
             )}
-            {vazio && modo === "escrever" && <span>🎤 toque no microfone para gravar</span>}
+
           </div>
         </form>
       )}

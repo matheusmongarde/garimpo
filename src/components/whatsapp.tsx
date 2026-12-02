@@ -1,4 +1,4 @@
-import { Bot, Check, CheckCheck, Mic, Sparkles } from "lucide-react";
+import { Bot, Check, CheckCheck, Clock3, Mic, Sparkles } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 
 import { BotaoTranscrever, PlayerAudio } from "@/components/whatsapp-cliente";
@@ -54,7 +54,7 @@ export function rotuloDia(d: Date) {
 export const mesmoDia = (a: Date, b: Date) => dia(a) === dia(b);
 
 export function Selo({ children, forte = false }: { children: ReactNode; forte?: boolean }) {
-  return <p className={`mx-auto my-2 w-fit max-w-[85%] rounded-[8px] bg-[var(--wa-selo)] px-3 py-1 text-center text-[12.5px] text-[var(--wa-selo-texto)] shadow-sm ${forte ? "font-semibold uppercase tracking-wide" : ""}`}>{children}</p>;
+  return <p className={`mx-auto my-2 w-fit max-w-[85%] rounded-[8px] bg-[var(--wa-selo)] px-3 py-1 text-center text-[12.5px] text-[var(--wa-selo-texto)] shadow-sm ${forte ? "sticky top-1 z-10 font-semibold uppercase tracking-wide" : ""}`}>{children}</p>;
 }
 
 export function EtiquetaAutomatica() {
@@ -91,8 +91,9 @@ export type MsgTela = {
   entrega?: string | null;
 };
 
-/** ✓ enviada, ✓✓ cinza entregue, ✓✓ azul lida (só o que o WhatsApp confirmou). */
+/** ⏱ saindo, ✓ enviada, ✓✓ cinza entregue, ✓✓ azul lida (só o que o WhatsApp confirmou). */
 export function Recibo({ entrega }: { entrega?: string | null }) {
+  if (entrega === "pendente") return <Clock3 className="h-3 w-3" aria-label="Enviando" />;
   if (entrega === "lida") return <CheckCheck className="h-3.5 w-3.5 text-[var(--wa-check)]" aria-label="Lida" />;
   if (entrega === "entregue") return <CheckCheck className="h-3.5 w-3.5" aria-label="Entregue" />;
   return <Check className="h-3.5 w-3.5" aria-label="Enviada" />;
@@ -103,7 +104,7 @@ export function Balao({ m, primeiraDoGrupo }: { m: MsgTela; primeiraDoGrupo: boo
   const rabo = primeiraDoGrupo ? (m.nossa ? "rounded-tr-none" : "rounded-tl-none") : "";
   const cor = m.nossa ? "bg-[var(--wa-enviada)] text-[var(--wa-enviada-texto)]" : "bg-[var(--wa-recebida)] text-[var(--wa-recebida-texto)]";
   return (
-    <div className={`flex ${m.nossa ? "justify-end" : "justify-start"} ${primeiraDoGrupo ? "mt-2.5" : "mt-0.5"}`}>
+    <div className={`wa-entra flex ${m.nossa ? "justify-end" : "justify-start"} ${primeiraDoGrupo ? "mt-2.5" : "mt-0.5"} ${m.entrega === "pendente" ? "opacity-80" : ""}`}>
       <div className={`max-w-[min(480px,86%)] rounded-[10px] ${rabo} ${cor} p-1.5 text-[14.5px] leading-snug shadow-[0_1px_0.5px_rgba(11,20,26,0.13)]`}>
         {(m.automatica || m.porIa || (m.nossa && m.autor && primeiraDoGrupo)) && (
           <p className="flex flex-wrap items-center gap-1.5 px-1.5 pb-1 pt-0.5 text-[11.5px] font-semibold text-[var(--wa-meta)]">

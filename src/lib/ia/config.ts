@@ -11,6 +11,8 @@ export type ConfigAgente = {
   modo: "desligado" | "rascunho" | "automatico";
   voz: "nunca" | "espelhar" | "sempre";
   instrucoes: string;
+  /** Como abordar quem ainda não recebeu nada (conversa vazia). */
+  primeiraMensagem: string;
   limitePorConversa: number;
   limiteDia: number;
   atrasoMinSeg: number;
@@ -21,6 +23,8 @@ export const AGENTE_PADRAO: ConfigAgente = {
   modo: "desligado",
   voz: "nunca",
   instrucoes: "",
+  primeiraMensagem:
+    "Primeira mensagem de prospecção: se apresente pelo nome do dono, ofereça montar uma prévia gratuita do site do negócio, sem compromisso, e pergunte se pode mandar. Se a nota no Google for 4,5 ou mais, elogie a nota. Se for menor ou não tiver, não fale de nota. Nunca cite quantas avaliações o negócio tem. Sem link e sem preço na primeira mensagem. No máximo 3 linhas.",
   limitePorConversa: 6,
   limiteDia: 60,
   atrasoMinSeg: 25,
@@ -44,6 +48,7 @@ export async function salvarAgente(c: Partial<ConfigAgente>) {
   novo.limitePorConversa = Math.max(1, Math.min(50, Math.round(novo.limitePorConversa)));
   novo.limiteDia = Math.max(1, Math.min(1000, Math.round(novo.limiteDia)));
   novo.instrucoes = String(novo.instrucoes ?? "").slice(0, 6000);
+  novo.primeiraMensagem = String(novo.primeiraMensagem ?? "").slice(0, 3000);
   await db.config.upsert({ where: { chave: "agenteIa" }, update: { valor: JSON.stringify(novo) }, create: { chave: "agenteIa", valor: JSON.stringify(novo) } });
   return novo;
 }
