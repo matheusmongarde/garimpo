@@ -1,14 +1,14 @@
-import { ArrowLeft, Bot, CheckCheck, ExternalLink, Mic, Pause, Play, Sparkles, Trash2, UserPlus } from "lucide-react";
+import { ArrowLeft, Bot, ExternalLink, Mic, Pause, Play, Sparkles, Trash2, UserPlus } from "lucide-react";
 import Link from "next/link";
 
 import { apagarAvulsa, enviarNaAvulsa, salvarIa, virarNegocio } from "@/acoes/conversas";
 import { conectarWhatsapp, desconectarWhatsapp, enviarDoPainel, pausarConversa } from "@/acoes/operacao";
-import { Atualizar, Enviar, Form } from "@/components/cliente";
+import { AoVivo, Atualizar, Enviar, Form } from "@/components/cliente";
 import { Escrever, RolarFim } from "@/components/conversa";
 import { Gaveta } from "@/components/gaveta";
 import { Icone } from "@/components/icones";
 import { Avatar, Campo, SeloEtapa } from "@/components/ui";
-import { hora, Linha, mesmoDia, Selo, type MsgTela } from "@/components/whatsapp";
+import { hora, Linha, mesmoDia, Recibo, Selo, type MsgTela } from "@/components/whatsapp";
 import { Rascunho } from "@/components/whatsapp-cliente";
 import { configConversa, enderecoPublico } from "@/lib/config";
 import { enviosDeHoje, situacaoEnvio } from "@/lib/conversa";
@@ -50,7 +50,7 @@ async function marcarAntigasComoLidas() {
   await db.config.create({ data: { chave: "versao.lidas", valor: "1" } });
 }
 
-type ItemLista = { chave: string; href: string; nome: string; em: Date; previa: string; nossa: boolean; audio: boolean; automatica: boolean; naoLidas: number; pausada?: boolean; rascunho?: boolean; ia?: boolean; avulsa?: boolean; etapa?: string };
+type ItemLista = { chave: string; href: string; nome: string; em: Date; previa: string; nossa: boolean; entrega?: string | null; audio: boolean; automatica: boolean; naoLidas: number; pausada?: boolean; rascunho?: boolean; ia?: boolean; avulsa?: boolean; etapa?: string };
 
 export default async function Conversas({ searchParams }: { searchParams: Promise<{ n?: string; a?: string; f?: string; ver?: string }> }) {
   const { n: selecionado, a: avulsaId, f = "todas", ver = "prospeccao" } = await searchParams;
@@ -98,6 +98,7 @@ export default async function Conversas({ searchParams }: { searchParams: Promis
     em: e.criadoEm,
     previa: e.midia === "audio" ? (e.transcricao ? `🎤 ${e.transcricao}` : "Mensagem de voz") : e.texto,
     nossa: e.tipo === "MENSAGEM_ENVIADA",
+    entrega: e.entrega,
     audio: e.midia === "audio",
     automatica: e.automatica,
     naoLidas: lidasPorNegocio.get(e.negocio.id) ?? 0,
@@ -118,6 +119,7 @@ export default async function Conversas({ searchParams }: { searchParams: Promis
           em: c.ultimaEm,
           previa: m ? (m.midia === "audio" ? (m.transcricao ? `🎤 ${m.transcricao}` : "Mensagem de voz") : m.texto) : "",
           nossa: !!m?.deMim,
+          entrega: m?.entrega ?? null,
           audio: m?.midia === "audio",
           automatica: !!m?.automatica,
           naoLidas: c.naoLidas,
@@ -173,7 +175,7 @@ export default async function Conversas({ searchParams }: { searchParams: Promis
   return (
     <div className="-mb-24 flex flex-col lg:h-[calc(100svh-80px)]">
       {(s.estado === "aguardando_qr" || s.estado === "reconectando") && <Atualizar segundos={4} />}
-      {conectado && <Atualizar segundos={20} />}
+      {conectado && <AoVivo />}
       <header className={`mb-5 flex-wrap items-end justify-between gap-4 ${aberta ? "hidden lg:flex" : "flex"}`}>
         <div>
           <p className="sobrelinha mb-2">Operação</p>
@@ -334,7 +336,7 @@ export default async function Conversas({ searchParams }: { searchParams: Promis
                         <span className={`num shrink-0 text-[12px] ${novo ? "font-semibold text-[var(--wa-ok)]" : "text-tinta-3"}`}>{mesmoDia(x.em, new Date()) ? hora(x.em) : x.em.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" })}</span>
                       </span>
                       <span className="mt-0.5 flex items-center gap-1.5">
-                        {x.nossa && <CheckCheck className="h-4 w-4 shrink-0 text-[var(--wa-check)]" />}
+                        {x.nossa && <span className="shrink-0 text-tinta-3"><Recibo entrega={x.entrega} /></span>}
                         {x.audio && !x.previa.startsWith("🎤") && <Mic className="h-3.5 w-3.5 shrink-0 text-tinta-3" />}
                         {x.automatica && <Bot className="h-3.5 w-3.5 shrink-0 text-[var(--wa-auto)]" aria-label="resposta automática" />}
                         <span className={`min-w-0 flex-1 truncate text-[13.5px] ${novo ? "text-tinta" : "text-tinta-3"}`}>{x.previa}</span>

@@ -96,6 +96,34 @@ export function Atualizar({ segundos = 5 }: { segundos?: number }) {
   return null;
 }
 
+/**
+ * Conversas ao vivo: pergunta a cada 3 s (só com a aba visível) se algo mudou
+ * (mensagem nova, recibo, rascunho da IA) e só então recarrega a tela.
+ */
+export function AoVivo({ segundos = 3 }: { segundos?: number }) {
+  const router = useRouter();
+  const ultima = useRef<string | null>(null);
+  useEffect(() => {
+    let parado = false;
+    const checar = async () => {
+      if (parado || document.visibilityState !== "visible") return;
+      try {
+        const r = await fetch("/api/conversas/versao", { cache: "no-store" });
+        if (!r.ok) return;
+        const { versao } = (await r.json()) as { versao: string };
+        if (ultima.current !== null && versao !== ultima.current) router.refresh();
+        ultima.current = versao;
+      } catch { /* sem rede: tenta no próximo ciclo */ }
+    };
+    void checar();
+    const t = setInterval(checar, segundos * 1000);
+    const foco = () => void checar();
+    document.addEventListener("visibilitychange", foco);
+    return () => { parado = true; clearInterval(t); document.removeEventListener("visibilitychange", foco); };
+  }, [router, segundos]);
+  return null;
+}
+
 /** Botão que confirma antes (sem window.confirm): primeiro clique arma, segundo executa. */
 export function Confirmar({ children, className = "btn btn-perigo btn-sm", texto = "Clique de novo para confirmar" }: { children: ReactNode; className?: string; texto?: string }) {
   const [armado, setArmado] = useState(false);

@@ -92,7 +92,7 @@ export type MsgTela = {
 };
 
 /** ✓ enviada, ✓✓ cinza entregue, ✓✓ azul lida (só o que o WhatsApp confirmou). */
-function Recibo({ entrega }: { entrega?: string | null }) {
+export function Recibo({ entrega }: { entrega?: string | null }) {
   if (entrega === "lida") return <CheckCheck className="h-3.5 w-3.5 text-[var(--wa-check)]" aria-label="Lida" />;
   if (entrega === "entregue") return <CheckCheck className="h-3.5 w-3.5" aria-label="Entregue" />;
   return <Check className="h-3.5 w-3.5" aria-label="Enviada" />;
