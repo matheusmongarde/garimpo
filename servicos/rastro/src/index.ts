@@ -16,7 +16,8 @@ const HOST = process.env.RASTRO_HOST || "127.0.0.1";
 const PORT = Number(process.env.RASTRO_PORT) || 4310;
 const TOKEN = process.env.RASTRO_TOKEN || "";
 const SESSION_ID = "rastro";
-const SEARCH_TIMEOUT_MS = 90_000;
+// Ao estourar, a busca para e devolve o que já achou (antes jogava tudo fora). Fica abaixo dos 150 s do sistema.
+const SEARCH_TIMEOUT_MS = Number(process.env.RASTRO_TEMPO_MAX_MS) || 110_000;
 const MAX_PER_HOUR = Number(process.env.RASTRO_LIMITE_HORA) || 20;
 const MAX_RESULTS = Math.min(20, Number(process.env.RASTRO_MAX_RESULTADOS) || 20);
 const MAX_BODY_BYTES = 10_000;
@@ -60,8 +61,8 @@ function enqueue<T>(job: (isCancelled: () => boolean) => Promise<T>): Promise<T>
       const wait = lastFinishedAt + pauseMs - Date.now();
       if (wait > 0) await sleep(wait);
       let cancelled = false;
-      // O 504 sai na hora; a busca recebe o cancelamento e a fila continua presa até ela terminar de fato.
-      const timer = setTimeout(() => { cancelled = true; reject(new HttpError(504, { motivo: "timeout" })); }, SEARCH_TIMEOUT_MS);
+      // Estourou o tempo: a busca termina o lugar atual e devolve o que já coletou.
+      const timer = setTimeout(() => { cancelled = true; console.log("[rastro] tempo máximo: devolvendo o que já achou"); }, SEARCH_TIMEOUT_MS);
       try { resolve(await job(() => cancelled)); }
       catch (error) { reject(error); }
       finally {
@@ -74,8 +75,8 @@ function enqueue<T>(job: (isCancelled: () => boolean) => Promise<T>): Promise<T>
   });
 }
 
-async function runSearch(termo: string, cidade: string, target: number, isCancelled: () => boolean) {
-  try { return await collectPlaces({ sessionId: SESSION_ID, termo, cidade, target, isCancelled }); }
+async function runSearch(termo: string, cidade: string, target: number, isCancelled: () => boolean, exclude?: Set<string>) {
+  try { return await collectPlaces({ sessionId: SESSION_ID, termo, cidade, target, exclude, isCancelled }); }
   catch (error) {
     if (error instanceof MapsActionRequired) throw new HttpError(503, { motivo: /verificação humana/i.test(error.reason) ? "captcha" : "acao_manual", detalhe: error.reason });
     throw error;
@@ -129,8 +130,8 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     const { tipo, cidade, excluir, limite } = parse(vizinhosSchema, await readJson(req));
     const excluded = new Set((Array.isArray(excluir) ? excluir : excluir ? [excluir] : []).filter(Boolean));
     takeRateSlot();
-    // Busca alguns a mais para compensar os excluídos (por placeId ou link do Maps).
-    const leads = await enqueue(isCancelled => runSearch(tipo, cidade, limite + excluded.size, isCancelled));
+    // Os excluídos (placeId ou link do Maps) são pulados na lista, sem abrir a página deles.
+    const leads = await enqueue(isCancelled => runSearch(tipo, cidade, limite, isCancelled, excluded));
     const lugares = leads.map(toLugar).filter(l => !(l.placeId && excluded.has(l.placeId)) && !(l.linkMaps && excluded.has(l.linkMaps))).slice(0, limite);
     return send(res, 200, { lugares });
   }

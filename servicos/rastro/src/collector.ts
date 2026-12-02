@@ -4,11 +4,12 @@
  */
 import type { Page } from "playwright";
 import { mapsBrowser } from "./maps/browser-manager";
-import { extractVisibleBusinessData } from "./maps/parser";
+import { externalId, extractVisibleBusinessData } from "./maps/parser";
 import { acceptNormalConsent, actionRequiredReason, findResultsFeed, getResultCards } from "./maps/selectors";
 import { MapsActionRequired, type MapsLead } from "./maps/types";
 
-export type CollectInput = { sessionId: string; termo: string; cidade: string; target: number; isCancelled: () => boolean };
+/** exclude: placeIds ou links do Maps que já estão na esteira. São pulados antes de abrir a página do lugar. */
+export type CollectInput = { sessionId: string; termo: string; cidade: string; target: number; exclude?: Set<string>; isCancelled: () => boolean };
 
 const NOT_FOUND = /O Google Maps não encontrou|não encontrou resultados|Google Maps can't find|No results found/i;
 const END_OF_LIST = /Você chegou ao fim da lista|You've reached the end of the list/i;
@@ -36,6 +37,8 @@ async function waitForOutcome(page: Page, timeout = 25_000): Promise<"place" | "
 
 async function readPlace(page: Page, input: CollectInput, mapsUrl: string) {
   await page.locator("h1").first().waitFor({ state: "visible", timeout: 15_000 }).catch(() => undefined);
+  // Endereço e telefone chegam um instante depois do título. Lugar sem endereço não segura a busca.
+  await page.locator('button[data-item-id="address"], button[aria-label^="Endereço" i], button[aria-label^="Address" i]').first().waitFor({ state: "attached", timeout: 2_500 }).catch(() => undefined);
   return extractVisibleBusinessData(page, { segment: input.termo, locality: input.cidade, country: "BR", mapsUrl });
 }
 
@@ -46,7 +49,13 @@ async function collectLinks(page: Page, input: CollectInput, wanted: number) {
     const feed = await findResultsFeed(page);
     const hrefs = await getResultCards(page, feed).evaluateAll(nodes => nodes.map(n => (n as HTMLAnchorElement).href));
     const before = links.size;
-    for (const href of hrefs) if (href.includes("/maps/place/")) links.add(href.split("&")[0]);
+    for (const href of hrefs) {
+      if (!href.includes("/maps/place/")) continue;
+      const link = href.split("&")[0];
+      const id = externalId(href);
+      if (input.exclude && (input.exclude.has(link) || input.exclude.has(href) || (id && input.exclude.has(id)))) continue;
+      links.add(link);
+    }
     if (links.size >= wanted || !feed) break;
     const tail = (await feed.innerText().catch(() => "")).slice(-3_000);
     if (END_OF_LIST.test(tail)) break;
@@ -65,6 +74,8 @@ export async function collectPlaces(input: CollectInput): Promise<MapsLead[]> {
   // O parser do Reach faz getAttribute/textContent em elementos opcionais (site, categoria); sem eles, o Playwright
   // espera o timeout padrão de 30 s em cada um. Nesta aba do Rastro, o padrão cai para 4 s (navegações têm o seu próprio).
   page.setDefaultTimeout(4_000);
+  // Imagem, vídeo e fonte não trazem dado nenhum e são o grosso do peso do Maps.
+  await page.route("**/*", route => (["image", "media", "font"].includes(route.request().resourceType()) ? route.abort() : route.continue())).catch(() => undefined);
   log("navegador pronto");
   try {
     const query = `${input.termo} em ${input.cidade}`;
@@ -87,7 +98,7 @@ export async function collectPlaces(input: CollectInput): Promise<MapsLead[]> {
     log(`${links.length} links na lista`);
     for (const url of links) {
       if (leads.length >= input.target || input.isCancelled()) break;
-      await pause(page, 800, 2_000);
+      await pause(page, 400, 900);
       await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 }).catch(() => undefined);
       await checkBlocked(page);
       const lead = await readPlace(page, input, url);
