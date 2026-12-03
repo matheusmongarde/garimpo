@@ -16,7 +16,8 @@ const HOST = process.env.RASTRO_HOST || "127.0.0.1";
 const PORT = Number(process.env.RASTRO_PORT) || 4310;
 const TOKEN = process.env.RASTRO_TOKEN || "";
 const SESSION_ID = "rastro";
-const SEARCH_TIMEOUT_MS = 90_000;
+// Tempo máximo de uma busca. Ao estourar, devolve o que já foi coletado (parcial: true); 504 só se não achou nada.
+const SEARCH_TIMEOUT_MS = (Number(process.env.RASTRO_TIMEOUT_SEGUNDOS) || 180) * 1000;
 const MAX_PER_HOUR = Number(process.env.RASTRO_LIMITE_HORA) || 20;
 const MAX_RESULTS = Math.min(20, Number(process.env.RASTRO_MAX_RESULTADOS) || 20);
 const MAX_BODY_BYTES = 10_000;
@@ -29,6 +30,7 @@ const vizinhosSchema = z.object({
   cidade: z.string().trim().min(2).max(150),
   excluir: z.union([z.string().trim().max(500), z.array(z.string().trim().max(500)).max(20)]).optional(),
   limite: z.number().int().min(1).max(MAX_RESULTS).default(5),
+  semSite: z.boolean().default(false),
 });
 
 class HttpError extends Error {
@@ -54,15 +56,23 @@ let lastFinishedAt = 0;
 let pauseMs = 0;
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
-function enqueue<T>(job: (isCancelled: () => boolean) => Promise<T>): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
+type Resultado = { leads: MapsLead[]; parcial: boolean };
+
+function enqueue(job: (isCancelled: () => boolean, found: MapsLead[]) => Promise<MapsLead[]>): Promise<Resultado> {
+  return new Promise<Resultado>((resolve, reject) => {
     const run = async () => {
       const wait = lastFinishedAt + pauseMs - Date.now();
       if (wait > 0) await sleep(wait);
       let cancelled = false;
-      // O 504 sai na hora; a busca recebe o cancelamento e a fila continua presa até ela terminar de fato.
-      const timer = setTimeout(() => { cancelled = true; reject(new HttpError(504, { motivo: "timeout" })); }, SEARCH_TIMEOUT_MS);
-      try { resolve(await job(() => cancelled)); }
+      const found: MapsLead[] = [];
+      // A resposta sai na hora, com o que já foi coletado (ou 504 se ainda não há nada); a busca recebe o
+      // cancelamento e a fila continua presa até ela terminar de fato.
+      const timer = setTimeout(() => {
+        cancelled = true;
+        if (found.length) resolve({ leads: [...found], parcial: true });
+        else reject(new HttpError(504, { motivo: "timeout" }));
+      }, SEARCH_TIMEOUT_MS);
+      try { resolve({ leads: await job(() => cancelled, found), parcial: false }); }
       catch (error) { reject(error); }
       finally {
         clearTimeout(timer);
@@ -74,8 +84,8 @@ function enqueue<T>(job: (isCancelled: () => boolean) => Promise<T>): Promise<T>
   });
 }
 
-async function runSearch(termo: string, cidade: string, target: number, isCancelled: () => boolean) {
-  try { return await collectPlaces({ sessionId: SESSION_ID, termo, cidade, target, isCancelled }); }
+async function runSearch(termo: string, cidade: string, target: number, isCancelled: () => boolean, found: MapsLead[], excluir?: Set<string>, semSite = false) {
+  try { return await collectPlaces({ sessionId: SESSION_ID, termo, cidade, target, isCancelled, found, excluir, semSite }); }
   catch (error) {
     if (error instanceof MapsActionRequired) throw new HttpError(503, { motivo: /verificação humana/i.test(error.reason) ? "captcha" : "acao_manual", detalhe: error.reason });
     throw error;
@@ -121,18 +131,18 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
   if (req.method === "POST" && url.pathname === "/buscar") {
     const { nome, cidade } = parse(buscarSchema, await readJson(req));
     takeRateSlot();
-    const leads = await enqueue(isCancelled => runSearch(nome, cidade, Math.min(5, MAX_RESULTS), isCancelled));
-    return send(res, 200, { lugares: leads.slice(0, 5).map(toLugar) });
+    const { leads, parcial } = await enqueue((isCancelled, found) => runSearch(nome, cidade, Math.min(5, MAX_RESULTS), isCancelled, found));
+    return send(res, 200, { lugares: leads.slice(0, 5).map(toLugar), parcial });
   }
 
   if (req.method === "POST" && url.pathname === "/vizinhos") {
-    const { tipo, cidade, excluir, limite } = parse(vizinhosSchema, await readJson(req));
+    const { tipo, cidade, excluir, limite, semSite } = parse(vizinhosSchema, await readJson(req));
     const excluded = new Set((Array.isArray(excluir) ? excluir : excluir ? [excluir] : []).filter(Boolean));
     takeRateSlot();
-    // Busca alguns a mais para compensar os excluídos (por placeId ou link do Maps).
-    const leads = await enqueue(isCancelled => runSearch(tipo, cidade, limite + excluded.size, isCancelled));
-    const lugares = leads.map(toLugar).filter(l => !(l.placeId && excluded.has(l.placeId)) && !(l.linkMaps && excluded.has(l.linkMaps))).slice(0, limite);
-    return send(res, 200, { lugares });
+    // O coletor pula os excluídos (por placeId ou link do Maps) antes de abrir; o filtro abaixo é a rede de segurança.
+    const { leads, parcial } = await enqueue((isCancelled, found) => runSearch(tipo, cidade, limite, isCancelled, found, excluded, semSite));
+    const lugares = leads.map(toLugar).filter(l => !(l.placeId && excluded.has(l.placeId)) && !(l.linkMaps && excluded.has(l.linkMaps)) && !(semSite && l.site)).slice(0, limite);
+    return send(res, 200, { lugares, parcial });
   }
 
   return send(res, 404, { motivo: "rota_inexistente" });

@@ -14,7 +14,7 @@ export const ROTAS: RotaApi[] = [
   { area: "negocios", metodo: "POST", caminho: "/api/v1/negocios/{id}/etapa", faz: "Move de etapa. FECHADO aceita valorFechado em centavos; DESCARTADO aceita motivo.", corpo: { etapa: "DESCARTADO", motivo: "sem_interesse|nao_respondeu|sem_whatsapp|fora_do_perfil|outro", valorFechado: 49700 } },
   { area: "negocios", metodo: "POST", caminho: "/api/v1/negocios/{id}/notas", faz: "Anota algo no histórico.", corpo: { texto: "Dono só atende depois das 18h." } },
   // Rastro
-  { area: "rastro", metodo: "POST", caminho: "/api/v1/rastro", faz: "Busca no Google Maps pelo Rastro. Com tipo: vários lugares; com nome: um negócio. adicionar=true já põe na esteira (sem duplicar). semSite=true traz só quem não tem site. Demora 20-90 s.", corpo: { tipo: "barbearia", cidade: "Campinas", limite: 5, semSite: true, adicionar: true } },
+  { area: "rastro", metodo: "POST", caminho: "/api/v1/rastro", faz: "Busca no Google Maps pelo Rastro. Com tipo: vários lugares; com nome: um negócio. adicionar=true já põe na esteira (sem duplicar). semSite=true traz só quem não tem site. Demora 20-180 s; se passar do tempo, volta parcial=true com o que já achou.", corpo: { tipo: "barbearia", cidade: "Campinas", limite: 5, semSite: true, adicionar: true } },
   // Modelos e prévias
   { area: "previas", metodo: "GET", caminho: "/api/v1/modelos", faz: "Lista os modelos de prévia e as variáveis de cada um." },
   { area: "previas", metodo: "POST", caminho: "/api/v1/modelos", faz: "Cria um modelo a partir de um HTML (use {{nome}}, {{cidade}}… ou passe trocas).", corpo: { nome: "Clínica clara", html: "<!doctype html>…{{nome}}…", trocas: [{ de: "Clínica Exemplo", para: "nome" }] } },

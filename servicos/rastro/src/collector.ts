@@ -4,11 +4,19 @@
  */
 import type { Page } from "playwright";
 import { mapsBrowser } from "./maps/browser-manager";
-import { extractVisibleBusinessData } from "./maps/parser";
+import { externalId, extractVisibleBusinessData } from "./maps/parser";
 import { acceptNormalConsent, actionRequiredReason, findResultsFeed, getResultCards } from "./maps/selectors";
 import { MapsActionRequired, type MapsLead } from "./maps/types";
 
-export type CollectInput = { sessionId: string; termo: string; cidade: string; target: number; isCancelled: () => boolean };
+export type CollectInput = {
+  sessionId: string; termo: string; cidade: string; target: number; isCancelled: () => boolean;
+  /** placeIds ou links do Maps que não precisam ser abertos (ex.: já estão na esteira). */
+  excluir?: Set<string>;
+  /** Só lugares sem site: decide pelo cartão da lista, antes de abrir cada um. */
+  semSite?: boolean;
+  /** Recebe cada lugar assim que ele é lido: se a busca estourar o tempo, quem chamou ainda tem o parcial. */
+  found?: MapsLead[];
+};
 
 const NOT_FOUND = /O Google Maps não encontrou|não encontrou resultados|Google Maps can't find|No results found/i;
 const END_OF_LIST = /Você chegou ao fim da lista|You've reached the end of the list/i;
@@ -39,23 +47,43 @@ async function readPlace(page: Page, input: CollectInput, mapsUrl: string) {
   return extractVisibleBusinessData(page, { segment: input.termo, locality: input.cidade, country: "BR", mapsUrl });
 }
 
-/** Junta links de lugares da lista, rolando o painel até ter o suficiente ou a lista acabar. */
-async function collectLinks(page: Page, input: CollectInput, wanted: number) {
-  const links = new Set<string>(); let stagnant = 0;
-  while (links.size < wanted && !input.isCancelled()) {
+/** Link da lista e o que o cartão diz do site: true/false, ou null quando o cartão não mostra os botões de ação. */
+type ListLink = { url: string; hasSite: boolean | null };
+
+/**
+ * Junta links de lugares da lista, rolando o painel até `enough` dizer que basta ou a lista acabar.
+ * `accept` decide pelo cartão da lista, sem abrir o lugar (abrir custa alguns segundos cada).
+ */
+async function collectLinks(page: Page, input: CollectInput, accept: (l: ListLink) => boolean, enough: (links: ListLink[]) => boolean) {
+  const seen = new Set<string>(); const links: ListLink[] = []; let stagnant = 0;
+  while (!enough(links) && !input.isCancelled()) {
     const feed = await findResultsFeed(page);
-    const hrefs = await getResultCards(page, feed).evaluateAll(nodes => nodes.map(n => (n as HTMLAnchorElement).href));
-    const before = links.size;
-    for (const href of hrefs) if (href.includes("/maps/place/")) links.add(href.split("&")[0]);
-    if (links.size >= wanted || !feed) break;
+    const cards = await getResultCards(page, feed).evaluateAll(nodes => nodes.map(n => {
+      // O cartão é o filho direto do feed. Em alguns segmentos ele mostra os botões "Website"/"Rotas"; em outros
+      // (ex.: barbearias) não mostra nenhum, e aí não dá para saber do site sem abrir.
+      let card: Element = n;
+      while (card.parentElement && card.parentElement.getAttribute("role") !== "feed") card = card.parentElement;
+      const site = card.querySelector('a[data-value="Website"], a[data-value="Site"], a[aria-label^="Acessar o site" i], a[aria-label^="Visit" i][aria-label*="website" i]');
+      const actions = card.querySelector("a[data-value], button[data-value]");
+      return { href: (n as HTMLAnchorElement).href, hasSite: site ? true : actions ? false : null };
+    }));
+    const before = seen.size;
+    for (const { href, hasSite } of cards) {
+      if (!href.includes("/maps/place/")) continue;
+      const link = { url: href.split("&")[0], hasSite };
+      if (seen.has(link.url)) continue;
+      seen.add(link.url);
+      if (accept(link)) links.push(link);
+    }
+    if (enough(links) || !feed) break;
     const tail = (await feed.innerText().catch(() => "")).slice(-3_000);
     if (END_OF_LIST.test(tail)) break;
-    stagnant = links.size === before ? stagnant + 1 : 0;
+    stagnant = seen.size === before ? stagnant + 1 : 0;
     if (stagnant >= 3) break;
     await feed.evaluate(el => el.scrollBy(0, Math.max(500, el.clientHeight * 0.85)));
     await pause(page, 700, 1_400);
   }
-  return [...links];
+  return { links, seen: seen.size };
 }
 
 export async function collectPlaces(input: CollectInput): Promise<MapsLead[]> {
@@ -77,20 +105,34 @@ export async function collectPlaces(input: CollectInput): Promise<MapsLead[]> {
     await checkBlocked(page);
     log(`resultado: ${outcome}`);
     if (outcome === "empty" || input.isCancelled()) return [];
+    const leads = input.found ?? [];
     if (outcome === "place") {
       const lead = await readPlace(page, input, page.url());
-      return lead ? [lead] : [];
+      if (lead) leads.push(lead);
+      return leads;
     }
 
-    const leads: MapsLead[] = [];
-    const links = await collectLinks(page, input, input.target);
-    log(`${links.length} links na lista`);
-    for (const url of links) {
+    const excluir = input.excluir ?? new Set<string>();
+    const wanted = input.target + 2;
+    // Não abre os excluídos nem, com semSite, quem já mostra site no cartão.
+    const accept = ({ url, hasSite }: ListLink) => !excluir.has(url) && !excluir.has(externalId(url) ?? "") && !(input.semSite && hasSite === true);
+    // Com semSite, os cartões sem botões (hasSite null) são só candidatos: a maioria tem site. Rola até ter
+    // confirmados sem site suficientes ou um estoque bem maior de candidatos.
+    const enough = (links: ListLink[]) => !input.semSite
+      ? links.length >= wanted
+      : links.filter(l => l.hasSite === false).length >= wanted || links.length >= Math.min(60, wanted * 5);
+    const { links: found, seen } = await collectLinks(page, input, accept, enough);
+    // Confirmados sem site primeiro; os incertos depois, conferidos na página do lugar.
+    const links = input.semSite ? [...found.filter(l => l.hasSite === false), ...found.filter(l => l.hasSite !== false)] : found;
+    log(`${seen} lugares vistos na lista, ${links.length} para abrir${input.semSite ? ` (só sem site; ${found.filter(l => l.hasSite === false).length} confirmados pelo cartão)` : ""}`);
+    for (const { url } of links) {
       if (leads.length >= input.target || input.isCancelled()) break;
       await pause(page, 800, 2_000);
       await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 }).catch(() => undefined);
       await checkBlocked(page);
       const lead = await readPlace(page, input, url);
+      // O cartão pode esconder o site que a página do lugar mostra: com semSite, esse não ocupa vaga.
+      if (input.semSite && lead?.website) { log(`pulado (tem site): ${lead.companyName}`); continue; }
       if (lead) leads.push(lead);
       log(`lugar ${leads.length}: ${lead?.companyName ?? "(sem título)"}`);
     }

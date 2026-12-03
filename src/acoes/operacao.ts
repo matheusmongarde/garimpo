@@ -12,7 +12,7 @@ import { db } from "@/lib/db";
 import { ehEtapa, ehMotivo } from "@/lib/etapas";
 import { criarNegocio, moverEtapa, registrarEvento } from "@/lib/negocios";
 import { gerarPrevia } from "@/lib/previas";
-import { buscarPorNome, buscarPorTipo, type Lugar } from "@/lib/rastro";
+import { buscarPorNome, buscarPorTipo, type Lugar, type ResultadoRastro } from "@/lib/rastro";
 import { exigirUsuario } from "@/lib/sessao";
 import { normalizarNumero } from "@/lib/telefone";
 import { whatsapp } from "@/lib/whatsapp";
@@ -35,21 +35,23 @@ export async function buscarNoRastro(_: ResultadoBusca, f: FormData): Promise<Re
   const termo = texto(f, "termo");
   if (termo.length < 2 || cidade.length < 2) return { ok: false, mensagem: "Diga o que buscar e a cidade." };
   try {
-    let lugares: Lugar[];
+    let res: ResultadoRastro;
     const semSite = f.get("semSite") === "1";
     const limite = Math.min(20, Math.max(1, Number(texto(f, "limite")) || 5));
-    if (modo === "nome") lugares = await buscarPorNome(termo, cidade);
+    if (modo === "nome") res = await buscarPorNome(termo, cidade);
     else {
       const ja = await db.negocio.findMany({ where: { placeId: { not: null }, cidade }, select: { placeId: true }, take: 20, orderBy: { criadoEm: "desc" } });
-      // Só sem site: pede mais ao Maps e filtra (a maioria dos negócios tem site).
-      lugares = await buscarPorTipo(termo, cidade, semSite ? Math.min(20, limite * 3) : limite, ja.map((x) => x.placeId!));
+      // Só sem site: o Rastro pula, já na lista do Maps, quem tem site (antes abria todos e o filtro daqui zerava a busca).
+      res = await buscarPorTipo(termo, cidade, limite, ja.map((x) => x.placeId!), semSite);
     }
+    let lugares: Lugar[] = res.lugares;
     const total = lugares.length;
     if (semSite) lugares = lugares.filter((l) => !l.site).slice(0, limite);
-    if (semSite && !lugares.length) return { ok: true, mensagem: `Os ${total} lugares encontrados já têm site. Tente outra cidade ou outro termo.` };
+    const aviso = res.parcial ? " A busca passou do tempo: estes são só os que deu para pegar. Peça menos de uma vez ou tente de novo." : "";
+    if (semSite && !lugares.length) return { ok: true, mensagem: `${total ? `Os ${total} lugares encontrados já têm site.` : "Nenhum lugar sem site nessa busca."}${aviso || " Tente outra cidade ou outro termo."}` };
     const ids = lugares.map((l) => l.placeId).filter(Boolean) as string[];
     const existentes = new Set((await db.negocio.findMany({ where: { placeId: { in: ids } }, select: { placeId: true } })).map((x) => x.placeId));
-    return { ok: true, mensagem: lugares.length ? undefined : "Nada encontrado. Tente outro termo ou cidade.", lugares: lugares.map((l) => ({ ...l, jaTem: !!l.placeId && existentes.has(l.placeId) })) };
+    return { ok: true, mensagem: lugares.length ? aviso.trim() || undefined : "Nada encontrado. Tente outro termo ou cidade.", lugares: lugares.map((l) => ({ ...l, jaTem: !!l.placeId && existentes.has(l.placeId) })) };
   } catch (e) {
     return { ok: false, mensagem: e instanceof Error ? e.message : String(e) };
   }

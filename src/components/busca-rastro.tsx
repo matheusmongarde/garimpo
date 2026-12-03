@@ -31,7 +31,7 @@ function Carregando() {
         <Mascote tamanho={72} estado="working" />
         <div>
           <p className="display text-[18px]">Garimpando no Google Maps…</p>
-          <p className="mt-1 text-[14px] text-tinta-3">O Rastro percorre o Maps como uma pessoa faria, um lugar por vez. Leva de 20 s a 1 min.</p>
+          <p className="mt-1 text-[14px] text-tinta-3">O Rastro percorre o Maps como uma pessoa faria, um lugar por vez. Leva de 20 s a 3 min; se passar do tempo, mostra o que já achou.</p>
         </div>
       </div>
       <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">

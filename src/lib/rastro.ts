@@ -33,7 +33,10 @@ const EXPLICA: Record<string, string> = {
   nao_autorizado: "Token do Rastro errado. Confira em Conexões → Rastro.",
 };
 
-async function chamar(caminho: string, corpo: unknown): Promise<Lugar[]> {
+/** `parcial`: a busca passou do tempo no Rastro e veio só o que deu para coletar até ali. */
+export type ResultadoRastro = { lugares: Lugar[]; parcial: boolean };
+
+async function chamar(caminho: string, corpo: unknown): Promise<ResultadoRastro> {
   const cfg = await ativo("rastro");
   const base = String(cfg?.valores.url || process.env.RASTRO_URL || "").replace(/\/+$/, "");
   const token = String(cfg?.valores.token || process.env.RASTRO_TOKEN || "");
@@ -44,26 +47,27 @@ async function chamar(caminho: string, corpo: unknown): Promise<Lugar[]> {
       method: "POST",
       headers: { "content-type": "application/json", "x-rastro-token": token },
       body: JSON.stringify(corpo),
-      signal: AbortSignal.timeout(150_000),
+      // Maior que o timeout do próprio Rastro (180 s por padrão) mais a fila, para receber o parcial em vez de abortar.
+      signal: AbortSignal.timeout(290_000),
       cache: "no-store",
     });
   } catch {
     throw new RastroErro("fora_do_ar", `O Rastro não respondeu em ${base}. Ele está rodando? (npm run tudo, ou npm start em servicos/rastro)`, 503);
   }
-  const dados = (await r.json().catch(() => ({}))) as { lugares?: Lugar[]; motivo?: string; detalhe?: string };
+  const dados = (await r.json().catch(() => ({}))) as { lugares?: Lugar[]; parcial?: boolean; motivo?: string; detalhe?: string };
   if (!r.ok) {
     const motivo = dados.motivo ?? `http_${r.status}`;
     throw new RastroErro(motivo, EXPLICA[motivo] ?? dados.detalhe ?? `O Rastro respondeu ${r.status}.`, r.status === 429 ? 429 : 502);
   }
-  return dados.lugares ?? [];
+  return { lugares: dados.lugares ?? [], parcial: !!dados.parcial };
 }
 
 /** Um negócio pelo nome (ex.: "Marcenaria Tavares", "Campinas"). */
 export const buscarPorNome = (nome: string, cidade: string) => chamar("/buscar", { nome, cidade });
 
 /** Vários negócios de um tipo numa cidade, pulando os que já estão na esteira. */
-export const buscarPorTipo = (tipo: string, cidade: string, limite: number, excluir: string[] = []) =>
-  chamar("/vizinhos", { tipo, cidade, limite, excluir: excluir.slice(0, 20) });
+export const buscarPorTipo = (tipo: string, cidade: string, limite: number, excluir: string[] = [], semSite = false) =>
+  chamar("/vizinhos", { tipo, cidade, limite, excluir: excluir.slice(0, 20), semSite });
 
 export async function testarRastro(url: string, token: string) {
   try {
