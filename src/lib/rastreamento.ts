@@ -40,7 +40,13 @@ export async function guardarEvento(slug: string, corpo: unknown) {
   if (!TIPOS.has(tipo) || !sessao || !/^[a-z0-9]+$/i.test(sessao)) return false;
   const p = await db.previa.findUnique({ where: { slug }, select: { id: true, status: true, expiraEm: true } });
   if (!p || p.status === "DESCARTADA" || p.expiraEm < new Date()) return false;
-  if ((await db.eventoPrevia.count({ where: { sessao } })) >= 400) return false;
+  // Teto por visita e teto por prévia (por minuto): o endereço é público, sem login,
+  // então quem quiser pode mandar evento em looping. O índice [previaId, criadoEm] cobre a contagem.
+  const [naVisita, noMinuto] = await Promise.all([
+    db.eventoPrevia.count({ where: { sessao } }),
+    db.eventoPrevia.count({ where: { previaId: p.id, criadoEm: { gte: new Date(Date.now() - 60_000) } } }),
+  ]);
+  if (naVisita >= 400 || noMinuto >= 600) return false;
   // Rolagem e saída: um por visita (o último vale).
   if (tipo === "ROLAGEM" || tipo === "SAIU") await db.eventoPrevia.deleteMany({ where: { sessao, tipo } });
   await db.eventoPrevia.create({
