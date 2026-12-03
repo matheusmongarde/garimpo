@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { aleatorio, sha256 } from "@/lib/cripto";
 import { db } from "@/lib/db";
+import { ErroApi, respostaDeErro } from "@/lib/erros-api";
 import { usuarioAtual } from "@/lib/sessao";
 
 /**
@@ -50,24 +51,15 @@ export function rota<P = Record<string, string>>(fn: (req: Request, quem: Quem, 
     try {
       return await fn(req, quem, await ctx.params);
     } catch (e) {
-      if (e instanceof ErroApi) return erro(e.status, e.codigo, e.message, e.extra);
-      if (e instanceof z.ZodError) return erro(400, "parametros_invalidos", "Parâmetros inválidos.", { problemas: e.issues.map((i) => ({ campo: i.path.join("."), mensagem: i.message })) });
-      console.error("[api]", e);
-      return erro(500, "erro_interno", e instanceof Error ? e.message : "Erro interno.");
+      const r = respostaDeErro(e);
+      // O detalhe real (Prisma, rede, bug) fica no log; o cliente recebe só a mensagem genérica.
+      if (r.status >= 500) console.error("[api]", e);
+      return NextResponse.json(r.corpo, { status: r.status });
     }
   };
 }
 
-export class ErroApi extends Error {
-  constructor(
-    readonly status: number,
-    readonly codigo: string,
-    mensagem: string,
-    readonly extra: Record<string, unknown> = {},
-  ) {
-    super(mensagem);
-  }
-}
+export { ErroApi };
 
 export async function corpo<T>(req: Request, schema: z.ZodType<T>): Promise<T> {
   let dado: unknown;
