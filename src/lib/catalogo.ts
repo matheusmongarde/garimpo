@@ -13,6 +13,8 @@ export type Campo = {
   dica?: string;
   exemplo?: string;
   opcional?: boolean;
+  /** Obrigatório para ligar o provedor (mesmo sendo secreto). */
+  obrigatorio?: boolean;
   /** Valores sugeridos (a pessoa pode digitar outro). */
   sugestoes?: string[];
 };
@@ -126,7 +128,7 @@ export const GRUPOS: Grupo[] = [
           { id: "phoneNumberId", rotulo: "Phone number ID", exemplo: "1234567890" },
           { id: "token", rotulo: "Token de acesso permanente", secreto: true },
           { id: "verifyToken", rotulo: "Verify token do webhook", dica: "Qualquer texto; use o mesmo ao cadastrar /api/whatsapp/meta na Meta." },
-          { id: "appSecret", rotulo: "App secret", secreto: true, opcional: true, dica: "Confere a assinatura das mensagens que chegam." },
+          { id: "appSecret", rotulo: "App secret", secreto: true, obrigatorio: true, dica: "Obrigatório: confere a assinatura das mensagens que chegam (a Meta recusa sem ele)." },
           { id: "template", rotulo: "Template da 1ª mensagem", opcional: true, dica: "Nome do template aprovado (com 1 variável de texto). Vazio = envia texto livre." },
         ],
       },
@@ -408,3 +410,18 @@ export const GRUPOS: Grupo[] = [
 
 export const grupo = (id: GrupoId) => GRUPOS.find((g) => g.id === id)!;
 export const provedor = (g: GrupoId, id: string) => grupo(g).provedores.find((p) => p.id === id) ?? null;
+
+/**
+ * Campos que faltam para ligar o provedor. Secreto vazio normalmente significa
+ * "mantém o que já estava salvo", por isso `atuais` entra na conta; um campo
+ * marcado `obrigatorio` (ex.: App secret da Meta) só passa se houver valor novo
+ * ou já salvo.
+ */
+export function camposObrigatoriosFaltando(def: Provedor, novos: Record<string, unknown>, atuais: Record<string, unknown> = {}): Campo[] {
+  const preenchido = (v: unknown) => (typeof v === "string" ? v.trim() !== "" : v !== undefined && v !== null && v !== false);
+  return def.campos.filter((c) => {
+    if (c.obrigatorio) return !preenchido(novos[c.id]) && !preenchido(atuais[c.id]);
+    if (c.secreto) return false;
+    return !c.opcional && c.tipo !== "booleano" && !preenchido(novos[c.id]);
+  });
+}

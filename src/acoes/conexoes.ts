@@ -3,8 +3,8 @@
 import { revalidatePath } from "next/cache";
 
 import type { Resultado } from "@/components/cliente";
-import { GRUPOS, provedor, type GrupoId } from "@/lib/catalogo";
-import { apagarIntegracao, definirAtivo, marcarPasso, salvarIntegracao, type Valores } from "@/lib/config";
+import { GRUPOS, camposObrigatoriosFaltando, provedor, type GrupoId } from "@/lib/catalogo";
+import { apagarIntegracao, definirAtivo, integracao, marcarPasso, salvarIntegracao, type Valores } from "@/lib/config";
 import { exigirUsuario } from "@/lib/sessao";
 import { testarIntegracao } from "@/lib/testes";
 
@@ -18,7 +18,7 @@ export async function salvarConexao(g: string, p: string, _: Resultado, f: FormD
   const def = provedor(g, p)!;
   const valores: Valores = {};
   for (const c of def.campos) valores[c.id] = c.tipo === "booleano" ? f.get(c.id) === "on" : String(f.get(c.id) ?? "");
-  const faltando = def.campos.filter((c) => !c.opcional && !c.secreto && c.tipo !== "booleano" && !String(valores[c.id]).trim());
+  const faltando = camposObrigatoriosFaltando(def, valores, (await integracao(g, p)) ?? {});
   if (faltando.length) return { ok: false, mensagem: `Falta preencher: ${faltando.map((c) => c.rotulo).join(", ")}.` };
   await salvarIntegracao(g, p, valores);
   await definirAtivo(g, p);

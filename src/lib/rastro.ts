@@ -1,6 +1,7 @@
 import "server-only";
 
 import { integracao } from "@/lib/config";
+import { timeoutRastroMs } from "@/lib/rastro-timeout";
 
 /** Lugar normalizado retornado por qualquer provedor do Rastro. */
 export type Lugar = {
@@ -67,7 +68,7 @@ async function chamarChromium(caminho: string, corpo: unknown, valores: Record<s
       method: "POST",
       headers: { "content-type": "application/json", "x-rastro-token": token },
       body: JSON.stringify(corpo),
-      signal: AbortSignal.timeout(210_000),
+      signal: AbortSignal.timeout(timeoutRastroMs()),
       cache: "no-store",
     });
   } catch {

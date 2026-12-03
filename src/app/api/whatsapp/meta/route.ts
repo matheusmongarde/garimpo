@@ -1,8 +1,6 @@
-import { createHmac } from "node:crypto";
-
 import { integracao } from "@/lib/config";
 import { receberMensagem } from "@/lib/conversa";
-import { iguais } from "@/lib/cripto";
+import { MENSAGEM_APP_SECRET_FALTANDO, assinaturaMetaValida } from "@/lib/meta-assinatura";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -23,10 +21,13 @@ export async function POST(req: Request) {
   const bruto = await req.text();
   const v = await integracao("whatsapp", "meta");
   if (!v) return Response.json({ ok: false }, { status: 404 });
-  if (v.appSecret) {
-    const esperado = `sha256=${createHmac("sha256", String(v.appSecret)).update(bruto).digest("hex")}`;
-    if (!iguais(req.headers.get("x-hub-signature-256") ?? "", esperado)) return Response.json({ ok: false }, { status: 401 });
+  // Sem App Secret não dá para conferir a assinatura: recusa tudo e avisa alto,
+  // em vez de aceitar qualquer POST não assinado em nome da Meta.
+  if (typeof v.appSecret !== "string" || !v.appSecret.trim()) {
+    console.error(`[whatsapp/meta] ${MENSAGEM_APP_SECRET_FALTANDO}`);
+    return Response.json({ ok: false, erro: "app_secret_ausente", mensagem: MENSAGEM_APP_SECRET_FALTANDO }, { status: 500 });
   }
+  if (!assinaturaMetaValida(bruto, req.headers.get("x-hub-signature-256"), v.appSecret)) return Response.json({ ok: false }, { status: 401 });
   const c = JSON.parse(bruto || "{}") as Corpo;
   for (const e of c.entry ?? [])
     for (const ch of e.changes ?? [])
