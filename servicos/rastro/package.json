@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "start": "tsx src/index.ts",
+    "test": "tsx --test src/maps/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
