@@ -9,6 +9,7 @@ import type { Page, Response } from "playwright";
 import { mapsBrowser } from "./maps/browser-manager";
 import { externalId, extractVisibleBusinessData } from "./maps/parser";
 import { placesFromBody, type SeedPlace } from "./maps/payload";
+import { novosAceitos } from "./maps/progresso";
 import { acceptNormalConsent, actionRequiredReason, findResultsFeed, getResultCards } from "./maps/selectors";
 import { MapsActionRequired, type MapsLead } from "./maps/types";
 
@@ -84,16 +85,6 @@ export async function collectPlaces(input: CollectInput): Promise<MapsLead[]> {
   // Lotes JSON da lista, na ordem em que chegam.
   const seeds = new Map<string, SeedPlace>();
   const pending: Promise<void>[] = [];
-  const onResponse = (r: Response) => {
-    const u = r.url();
-    if (!u.includes("tbm=map") || !u.includes("/search")) return;
-    pending.push(r.text().then(body => {
-      const novos = placesFromBody(body, base);
-      for (const p of novos) if (!seeds.has(p.hexId)) seeds.set(p.hexId, p);
-      if (novos.length) log(`lote JSON: +${novos.length} (total ${seeds.size})`);
-    }).catch(() => undefined));
-  };
-  page.on("response", onResponse);
   const dentro = (p: SeedPlace) => {
     const c = input.perto;
     if (!c) return true;
@@ -104,6 +95,28 @@ export async function collectPlaces(input: CollectInput): Promise<MapsLead[]> {
     return Math.sqrt(x * x + y * y) * 6371 <= c.raioKm;
   };
   const aceito = (p: SeedPlace) => !excluido(input, p.mapsUrl, p.hexId) && p.operational !== false && (!input.semSite || !temSiteProprio(p.website)) && dentro(p);
+
+  // Entrega ao chamador assim que o lugar é aceito. Quem responde no timeout lê `found`
+  // (o mesmo array de `leads`): entregar só no fim da rolagem fazia o parcial voltar vazio.
+  const entregues = new Set<string>();
+  const entregar = (lista: Iterable<SeedPlace>) => {
+    for (const p of novosAceitos(lista, entregues, aceito, input.target - leads.length)) {
+      const { hexId: _hexId, ...lead } = p;
+      leads.push(lead);
+    }
+  };
+
+  const onResponse = (r: Response) => {
+    const u = r.url();
+    if (!u.includes("tbm=map") || !u.includes("/search")) return;
+    pending.push(r.text().then(body => {
+      const novos = placesFromBody(body, base).filter(p => !seeds.has(p.hexId));
+      for (const p of novos) seeds.set(p.hexId, p);
+      if (novos.length) log(`lote JSON: +${novos.length} (total ${seeds.size})`);
+      entregar(novos);
+    }).catch(() => undefined));
+  };
+  page.on("response", onResponse);
 
   try {
     const p = input.perto;
@@ -167,12 +180,9 @@ export async function collectPlaces(input: CollectInput): Promise<MapsLead[]> {
     }
 
     if (seeds.size) {
-      for (const p of seeds.values()) {
-        if (leads.length >= input.target) break;
-        if (!aceito(p)) continue;
-        const { hexId: _id, ...lead } = p;
-        leads.push(lead);
-      }
+      // O que já foi entregue pelos lotes não volta; o resto (lido antes desta versão ou
+      // repetido entre lotes) sai agora.
+      entregar(seeds.values());
       // Os da primeira tela (no HTML) podem não estar no JSON: só esses ainda precisam ser abertos.
       const faltam = links.filter((l) => !seeds.has(decodeURIComponent(externalId(l) ?? "")));
       if (leads.length >= input.target || !faltam.length) {
