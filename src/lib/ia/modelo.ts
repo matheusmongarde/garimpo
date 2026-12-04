@@ -7,7 +7,7 @@ import { conferirTeto, registrarGasto, TetoAtingido, type Uso } from "@/lib/cust
  * Uma porta só para qualquer IA conectada em Conexões → IA (veio da Central):
  *   chamarIa({ sistema, mensagens }) → { texto, tokensEntrada, tokensSaida }
  *
- * Anthropic e Gemini têm formato próprio; OpenAI, xAI, DeepSeek, OpenRouter e
+ * Anthropic e Gemini têm formato próprio; OpenAI, xAI, DeepSeek, OpenRouter, Anubis Router e
  * qualquer endpoint compatível usam /chat/completions. A chave nunca aparece
  * em mensagem de erro.
  */
@@ -15,13 +15,14 @@ import { conferirTeto, registrarGasto, TetoAtingido, type Uso } from "@/lib/cust
 export type MensagemIa = { papel: "usuario" | "assistente"; texto: string };
 export type RespostaIa = { texto: string; tokensEntrada: number; tokensSaida: number; cortada: boolean; provedor: string; modelo: string; custoUsd?: number | null };
 
-const NOME: Record<string, string> = { anthropic: "Claude", openai: "OpenAI", google: "Gemini", xai: "Grok", deepseek: "DeepSeek", openrouter: "OpenRouter", compativel: "IA compatível" };
+const NOME: Record<string, string> = { anthropic: "Claude", openai: "OpenAI", google: "Gemini", xai: "Grok", deepseek: "DeepSeek", openrouter: "OpenRouter", anubis: "Anubis Router", compativel: "IA compatível" };
 
 const BASE: Record<string, string> = {
   openai: "https://api.openai.com/v1",
   xai: "https://api.x.ai/v1",
   deepseek: "https://api.deepseek.com/v1",
   openrouter: "https://openrouter.ai/api/v1",
+  anubis: "https://api.anubisrouter.com/v1",
 };
 
 export class ErroIa extends Error {}

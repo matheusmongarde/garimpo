@@ -40,7 +40,7 @@ const FILTROS = [
   { id: "paradas", nome: "Paradas" },
 ];
 
-const NOME_IA: Record<string, string> = { anthropic: "Claude", openai: "ChatGPT", google: "Gemini", xai: "Grok", deepseek: "DeepSeek", openrouter: "OpenRouter", compativel: "IA própria" };
+const NOME_IA: Record<string, string> = { anthropic: "Claude", openai: "ChatGPT", google: "Gemini", xai: "Grok", deepseek: "DeepSeek", openrouter: "OpenRouter", anubis: "Anubis Router", compativel: "IA própria" };
 const TIPOS = ["MENSAGEM_ENVIADA", "RESPOSTA_RECEBIDA"];
 
 /** Na 1ª vez desta versão, tudo que já existia conta como lido (para não acender 500 bolinhas). */
@@ -227,7 +227,7 @@ export default async function Conversas({ searchParams }: { searchParams: Promis
           >
             {!ia ? (
               <div className="flex flex-col items-start gap-3">
-                <p className="text-[14px] text-tinta-2">Conecte Claude, ChatGPT, Gemini, Grok, DeepSeek, OpenRouter ou qualquer IA compatível. Cada um usa a chave que quiser.</p>
+                <p className="text-[14px] text-tinta-2">Conecte Claude, ChatGPT, Gemini, Grok, DeepSeek, OpenRouter, Anubis Router ou qualquer IA compatível. Cada um usa a chave que quiser.</p>
                 <Link href="/conexoes?g=ia" className="btn btn-acao">
                   Conectar uma IA
                 </Link>
