@@ -272,6 +272,16 @@ export const GRUPOS: Grupo[] = [
         ],
       },
       {
+        id: "anubis",
+        nome: "Anubis Router",
+        resumo: "Uma chave só para Claude, GPT, Gemini, DeepSeek e outros, com saldo pré-pago e teto de gasto por chave.",
+        ondePegar: { texto: "Anubis Router → Chaves", link: "https://anubisrouter.com/signup" },
+        campos: [
+          { id: "chave", rotulo: "Chave de API", secreto: true, exemplo: "anubis_…" },
+          { id: "modelo", rotulo: "Modelo", exemplo: "anthropic/claude-sonnet-5.5", sugestoes: ["anthropic/claude-sonnet-5.5", "anthropic/claude-haiku-5.5", "openai/gpt-5.5", "deepseek/deepseek-v4-flash"] },
+        ],
+      },
+      {
         id: "compativel",
         nome: "Outra (compatível com OpenAI)",
         resumo: "Qualquer endpoint /chat/completions: Groq, Ollama, LM Studio, Together, um servidor seu.",
